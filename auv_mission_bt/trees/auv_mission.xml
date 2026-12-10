@@ -1,0 +1,58 @@
+<root BTCPP_format="4" main_tree_to_execute="AUVMission">
+  <BehaviorTree ID="AUVMission">
+
+    <!-- ReactiveFallback: semua cabang dievaluasi ulang tiap tick dari prioritas
+         tertinggi. Jika cabang prioritas lebih tinggi menjadi RUNNING, cabang di
+         bawahnya otomatis di-halt (RotateTurtle di-cancel / preempt). -->
+    <ReactiveFallback name="priority_root">
+
+      <!-- PRIORITAS 1: Emergency Stop -->
+      <ReactiveSequence name="P1_emergency_stop">
+        <IsEmergencyStop topic_name="/emergency_stop"/>
+        <Sequence>
+          <SetPen r="255" g="255" b="0" width="3"/>
+          <HoldStill/>               <!-- kirim cmd_vel nol terus, RUNNING -->
+        </Sequence>
+      </ReactiveSequence>
+
+      <!-- PRIORITAS 2: Low Battery -> Return-to-Home -->
+      <ReactiveSequence name="P2_low_battery_rth">
+        <IsBatteryLow topic_name="/battery_level" threshold="20.0"/>
+        <Sequence>
+          <SetPen r="0" g="120" b="255" width="3"/>
+          <ComputeHeadingTo target_x="5.5" target_y="5.5" theta="{home_theta}"/>
+          <!-- Decorator bawaan BT.CPP membungkus RotateTurtle -->
+          <RetryUntilSuccessful num_attempts="-1">
+            <Timeout msec="15000">
+              <RotateTurtle theta="{home_theta}"/>
+            </Timeout>
+          </RetryUntilSuccessful>
+          <MoveToHome home_x="5.5" home_y="5.5" tolerance="0.5"/>
+          <HoldStill/>               <!-- idle / surfaced -->
+        </Sequence>
+      </ReactiveSequence>
+
+      <!-- PRIORITAS 3a: Geofence Recovery -->
+      <ReactiveSequence name="P3a_geofence_recovery">
+        <IsOutsideGeofence margin="2.0"/>
+        <Sequence>
+          <SetPen r="255" g="0" b="0" width="3"/>
+          <ComputeHeadingTo target_x="5.5" target_y="5.5" theta="{safe_theta}"/>
+          <RetryUntilSuccessful num_attempts="3">
+            <Timeout msec="10000">
+              <RotateTurtle theta="{safe_theta}"/>
+            </Timeout>
+          </RetryUntilSuccessful>
+          <MoveForward linear="1.5" angular="0.0"/>  <!-- RUNNING sampai kembali di dalam geofence -->
+        </Sequence>
+      </ReactiveSequence>
+
+      <!-- PRIORITAS 3b: Patroli -->
+      <Sequence name="P3b_patrol">
+        <SetPen r="0" g="255" b="0" width="3"/>
+        <MoveForward linear="1.5" angular="0.0"/>
+      </Sequence>
+
+    </ReactiveFallback>
+  </BehaviorTree>
+</root>
